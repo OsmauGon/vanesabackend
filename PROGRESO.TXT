@@ -103,3 +103,27 @@ Dia 3. Cargamos todos los modelos y declaramos los controladores, rutas y endpoi
 
 Dia 4:
 Dejamos listos los controladores y las rutas para las solicitudes globales get ya sea publicas y privadas. Debemos dejar listas las solicitudes post para crear los elementos y empezando con establecimientos necesitamos trabajar con la carga de imagenes. Esto requiere que instalemos dependencias (multer para trabajar configurar los archivos y cloudinary para guardarlos) para eso ejecutamos npm install multer cloudinary
+
+Dia 5 (5/10/26)
+No se si este es el dia correcto pero si es 5 de octubre. La semana pasada mi cliente me pidio agregar algo al objeto Blog que interprete como una descripcion grande que hable por completo del blog correspindiente (mucho texto pero no un archivo/documento). Para esto decidi agregar al objeto Blog la propiedad "bigdescription" que almacenara un string no obligatorio
+El primer paso es ir al schema de Prisma y agregar bigdescription al modelo Blog como iun string no obligatorio luego como es un cambio en el esquema usaremos los siguientes comando en la terminal
+npx prisma migrate dev --name add_bigdescription_to_blog
+npx prisma generate
+
+Lo que sigue es ir a blogs.controllers.ts y modificar el get publico para hacer un select en bigdescription, de manera que busque ese atributo de los registros. En post privado lo modificamos para recibir y crear el bigdescription. Em   put privado lo modifique para recibir y modificar el big description. Finalmente ejecute npx tsc en la terminal para que los cambios en archivos TS se compilen al archivo JS. 
+
+Para probar que los cambios funcionan ejecuto npm run dev y abro Postman para hacer las pruebas correspondientes y todo funciona bien. Lo que sigue es subir todo a github con los comandos:
+git add .
+git commit -m "Add bigdescription to Blog model"
+git push
+
+En teoria Railway deberia actualizar el despliegue automaticamente (aunque no me fio), pero ahora debo hacer la migracion de los cambios en la base de datos de Railway antes de hacer pruebas
+Debo obtener la url publica de la base de datos. El problema es que Railway la mantiene sellada para que no sea visible ni copiable. Voy a borrar la que ya existe y crear una nueva variable DATABASE_PUBLIC_URL con el valor postgresql://veterinetpublica:publicurl@containers.railway.app:5432/railway
+Luego de borrar la url existente y crear una nueva redesplegaremos el servicio de base de datos en Railway y ya estamos en posicion de copiarla
+
+
+
+
+
+ En la terminal de VScode para ejecutar comandos. en la terminal pongo $env:DATABASE_URL="postgresql://veterinetpublica:publicurl@containers.railway.app:5432/railway" y ya puedo ejecutar el npx prisma migrate deploy. Despues de muchos intentos y fracasos  opte por usar Railway CLI que es el cliente de Railway en mi terminal. Para usarlo lo instale con npm install -g @railway/cl. Con ello genere un tunel con las credenciales internas del servicio de Postgres en Railway y genere un connect string que me permitio ejecutar el npx prisma migrate deploy y con eso finalmente se subieron todos los cambios
+

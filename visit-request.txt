@@ -1,0 +1,232 @@
+Incluso mejor: tabla de visitantes y tabla de visitas
+JSON
+prisma no es totalmente compatible. El resaltado de sintaxis se basa en JSON.
+model Visitor {
+id Int @id @default(autoincrement())
+visitorId String @unique
+ 
+firstSeen DateTime @default(now())
+lastSeen DateTime @default(now())
+ 
+visits Visit[]
+}
+ 
+model Visit {
+id Int @id @default(autoincrement())
+ 
+visitorId String
+ 
+page String
+ 
+createdAt DateTime @default(now())
+ 
+visitor Visitor @relation(
+fields: [visitorId],
+references: [visitorId]
+)
+}
+
+Beneficios:
+
+Sabes cuántos visitantes únicos tienes.
+Sabes cuándo entró por primera vez.
+Sabes cuándo fue la última vez.
+Sabes qué páginas vio.
+Para React Router
+
+Puedes registrar automáticamente cada cambio de ruta:
+
+TypeScript
+import { useLocation } from "react-router-dom";
+import { useEffect } from "react";
+ 
+export const RouteTracker = () => {
+const location = useLocation();
+ 
+useEffect(() => {
+const visitorId = getVisitorId();
+ 
+fetch("/api/visits", {
+method: "POST",
+headers: {
+"Content-Type": "application/json",
+},
+body: JSON.stringify({
+visitorId,
+page: location.pathname,
+}),
+});
+}, [location.pathname]);
+ 
+return null;
+};
+
+Luego montas este componente una sola vez dentro de tu BrowserRouter.
+
+Lo que registraría para una veterinaria
+
+Sin login y sin complicarte demasiado:
+
+JSON
+{
+"visitorId": "8f7e6a2c...",
+"page": "/servicios",
+"userAgent": "...",
+"screen": "1920x1080",
+"language": "es-AR",
+"timestamp": "2026-12-08T21:50:00Z"
+}
+
+Con eso podrás responder preguntas como:
+
+¿Cuántos visitantes únicos tuve?
+¿Cuántas visitas recibí hoy?
+¿Qué páginas son las más vistas?
+¿Cuántos usuarios repiten visita?
+¿Cuál es el recorrido típico de navegación?
+
+Y cuando más adelante agregues autenticación, simplemente podrás asociar ese visitorId con un userId sin romper todo el sistema de estadísticas que ya hayas construido
+
+Yo lo haría modular desde el principio para que mañana puedas cambiar la implementación sin tocar el resto de la aplicación.
+
+Estructura
+src/
+├── hooks/
+│   └── useVisitorTracking.ts
+│
+├── services/
+│   └── visitor.service.ts
+│
+├── utils/
+│   └── visitor.ts
+1. Utilidad para obtener el visitorId
+
+src/utils/visitor.ts
+
+const VISITOR_KEY = "visitor_id";
+ 
+export const getVisitorId = (): string => {
+  let visitorId = localStorage.getItem(VISITOR_KEY);
+ 
+  if (!visitorId) {
+    visitorId = crypto.randomUUID();
+    localStorage.setItem(VISITOR_KEY, visitorId);
+  }
+ 
+  return visitorId;
+};
+2. Servicio para enviar los datos al backend
+
+src/services/visitor.service.ts
+
+import { getVisitorId } from "../utils/visitor";
+ 
+export const trackVisit = async (page: string) => {
+  try {
+    await fetch("/api/visits", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        visitorId: getVisitorId(),
+        page,
+        language: navigator.language,
+        userAgent: navigator.userAgent,
+        screenWidth: window.screen.width,
+        screenHeight: window.screen.height,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+  } catch (error) {
+    console.error("Error tracking visit", error);
+  }
+};
+3. Hook de tracking
+
+src/hooks/useVisitorTracking.ts
+
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { trackVisit } from "../services/visitor.service";
+ 
+export const useVisitorTracking = () => {
+  const location = useLocation();
+ 
+  useEffect(() => {
+    trackVisit(location.pathname);
+  }, [location.pathname]);
+};
+4. Componente Tracker
+
+Los hooks no deberían ejecutarse "sueltos", así que normalmente creo un componente invisible.
+
+src/components/VisitorTracker.tsx
+
+import { useVisitorTracking } from "../hooks/useVisitorTracking";
+ 
+export const VisitorTracker = () => {
+  useVisitorTracking();
+ 
+  return null;
+};
+5. Integrarlo en App
+import { VisitorTracker } from "./components/VisitorTracker";
+ 
+function App() {
+  return (
+    <>
+      <VisitorTracker />
+ 
+      {/* Rutas */}
+    </>
+  );
+}
+ 
+export default App;
+Mejora que agregaría desde el inicio
+
+Para evitar registrar dos veces la misma página cuando React renderiza nuevamente o el usuario refresca rápidamente, guardaría el último registro:
+
+const LAST_PAGE_KEY = "last_tracked_page";
+ 
+export const shouldTrackPage = (page: string) => {
+  const lastPage = sessionStorage.getItem(LAST_PAGE_KEY);
+ 
+  if (lastPage === page) {
+    return false;
+  }
+ 
+  sessionStorage.setItem(LAST_PAGE_KEY, page);
+ 
+  return true;
+};
+
+Y en el hook:
+
+useEffect(() => {
+  if (!shouldTrackPage(location.pathname)) {
+    return;
+  }
+ 
+  trackVisit(location.pathname);
+}, [location.pathname]);
+Datos que enviaría al backend
+{
+  "visitorId": "4f3c7f1f-88cc-4f78-b2f4-c59d1b89cf65",
+  "page": "/servicios",
+  "language": "es-AR",
+  "timezone": "America/Argentina/Buenos_Aires",
+  "screenWidth": 1920,
+  "screenHeight": 1080,
+  "userAgent": "Mozilla/5.0 ..."
+}
+
+Con eso ya puedes determinar:
+
+Visitantes únicos (visitorId)
+Primera visita
+Última visita
+Páginas más vistas
+Cantidad de visitas por visitante
+Recorridos de navegación

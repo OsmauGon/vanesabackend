@@ -10,6 +10,7 @@ import { router as eventsRouter } from './src/routes/events.routes.js';
 import { router as blogsRouter } from './src/routes/blogs.routes.js';
 import { router as publicidadRouter } from './src/routes/publicidad.routes.js';
 import { router as serviceRouter } from './src/routes/servicio.route.js';
+import visitRoutes from './src/routes/visit.routes.js';
 import { prisma } from './src/utils/prisma.js';
 const app = express();
 // Configuración básica: permite todas las solicitudes
@@ -56,6 +57,7 @@ app.use("/api/blogs", blogsRouter);
 app.use("/api/missings", missingpostsRouter);
 app.use("/api/publicidad", publicidadRouter);
 app.use("/api/servis", serviceRouter);
+app.use("/api/visits", visitRoutes);
 app.get("/api/counts", async (req, res) => {
     try {
         const usuariosCount = await prisma.professional.count();
@@ -65,6 +67,32 @@ app.get("/api/counts", async (req, res) => {
         const missingposts = await prisma.missingPost.count();
         const publicidad = await prisma.publicidad.count();
         const servicios = await prisma.servicio.count();
+        const totalVisitors = await prisma.visitor.count(); //visitantes unicos
+        const totalVisits = await prisma.visit.count(); //visitas totales
+        const pages = await prisma.visit.groupBy({
+            by: ["page"],
+            _count: {
+                page: true,
+            },
+            orderBy: {
+                _count: {
+                    page: "desc",
+                },
+            },
+        });
+        const lastVisitors = await prisma.visitor.findMany({
+            orderBy: {
+                lastSeen: "desc",
+            },
+        });
+        const visitorPages = await prisma.visit.findMany({
+            where: {
+                visitorId: "xxxx",
+            },
+            orderBy: {
+                createdAt: "asc",
+            },
+        });
         res.json({
             profes: usuariosCount,
             vetes: veterinariasCount,

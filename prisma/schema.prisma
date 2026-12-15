@@ -130,6 +130,29 @@ model Servicio {
   updatedAt   DateTime @updatedAt
 }
 
+model Visitor {
+  id          Int      @id @default(autoincrement())
+  visitorId   String   @unique
+  firstSeen   DateTime @default(now())
+  lastSeen    DateTime @default(now())
+  userAgent   String?
+  language    String?
+  timezone    String?
+  visits      Visit[]
+  @@map("visitors")
+}
+
+model Visit {
+  id            Int      @id @default(autoincrement())
+  visitorId     String
+  page          String
+  screenWidth   Int?
+  screenHeight  Int?
+  createdAt     DateTime @default(now())
+  visitor Visitor @relation(fields: [visitorId], references: [visitorId])
+  @@map("visits")
+}
+
 
 
 
