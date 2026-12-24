@@ -82,7 +82,7 @@ data: {
 
 Así, desde React, podrías acceder directamente a data.visits y data.visitors. */
     return res.status(200).json({
-      message: "Datos obtenidos correctamente",
+      message: "todo bien",
       data: {
         visits: allvisits,
         visitors: allvisitors
