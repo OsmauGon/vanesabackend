@@ -36,7 +36,16 @@ export const getVisits = async (res: Response)=>{
   
   }
 }
-export const getVisits2 = async (res: Response) => {
+export const getVisits2 = async (req: Request, res: Response) => {
+  /*
+  Si esta función se utiliza directamente como controlador de una ruta de Express, Express le pasa los argumentos en este orden:
+  req: objeto Request.
+  res: objeto Response.
+  next: función para continuar con el siguiente middleware.
+  
+  Por lo tanto, tu parámetro res estaría recibiendo realmente el objeto Request. Y como Request no tiene el método .status(), aparece el error. Es importante agregar a req: Request como primer parámetro. Aunque no utilices req dentro de la función, es necesario respetar el orden de los argumentos que proporciona Express.
+  */
+  console.log("Debemos devolver todos los registro de visita")
   // este esta corregido por la IA
   try {
     /*
