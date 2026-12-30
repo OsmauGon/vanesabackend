@@ -106,3 +106,308 @@ Así, desde React, podrías acceder directamente a data.visits y data.visitors. 
     });
   }
 };
+/*
+Para realizar optimizacion vamos a estructurar este controlador para que: 
+-contabilizar la cantidad de visitas y visitantes y primedio
+-enlistar (con paginacion) los registros de visitas y visitantes
+-mostrar en orden descendente la cantidad de visitas a las paginas (profesionaes, estableciminetos, etc) sin contar la pagina inicio (porque naturalmente sera la mas visitada)
+
+1. Estadísticas generales
+Total de visitas: cantidad de registros en visit.
+Total de visitantes únicos: cantidad de registros en visitor.
+Promedio de visitas por visitante: total de visitas dividido entre total de visitantes.
+
+Por ejemplo:
+{
+  "totalVisits": 1500,
+  "totalVisitors": 300,
+  "averageVisits": 5
+}
+
+Esto significa que cada visitante realizó, en promedio, cinco visitas registradas.
+Para evitar una división por cero, contemplaremos también el caso en que todavía no existan visitantes.
+
+2. Listados con paginación
+Necesitamos dos listados independientes:
+Visitas (visit)
+Ordenadas desde la más reciente hasta la más antigua.
+Visitantes (visitor)
+Ordenados según su última actividad (lastSeen).
+Para ambos utilizaremos paginación con Prisma.
+
+Por ejemplo:
+GET /api/visits?page=1&limit=10
+
+La respuesta podría tener esta estructura:
+{
+  "data": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 1500,
+    "totalPages": 150
+  }
+}(Los valores son ilustrativos).
+
+3. Ranking de páginas más visitadas
+Queremos identificar qué secciones del portal reciben más visitas.
+Por ejemplo:
+[
+  {
+    "page": "/profesionales",
+    "visits": 450
+  },
+  {
+    "page": "/establecimientos",
+    "visits": 320
+  },
+  {
+    "page": "/servicios",
+    "visits": 180
+  }
+](Los valores son ilustrativos).
+
+Utilizaremos groupBy() de Prisma para agrupar las visitas por página, contar los registros y ordenarlos de mayor a menor.
+
+Importante: excluiremos la página de inicio del ranking, tal como propones.
+*/
+export const getVisits3 = async (req: Request, res: Response) => {
+  try {
+    const page = Number(req.query.page ?? 1)
+    const limit = Number(req.query.limit ?? 10)
+
+    if(
+      !Number.isSafeInteger(page) ||
+      !Number.isSafeInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100 ||
+      (page -1) * limit > Number.MAX_SAFE_INTEGER
+      ) {
+        return res.status(400).json({error: "Parametros de paginacion invalidos"})
+      }
+    
+    const skip = (page - 1) * limit;
+    const [allvisits, allvisitors, totalVisits, totalVisitors] = await Promise.all([
+      prisma.visit.findMany({
+        skip,
+        take: limit,
+        orderBy: {
+          createdAt: "desc"
+        }
+      }),
+
+      prisma.visitor.findMany({
+        skip,
+        take: limit,
+        orderBy:{
+          lastSeen: "desc"
+        }
+      }),
+
+      prisma.visit.count(),
+      prisma.visitor.count()
+    ])
+
+    const averageVisits = totalVisitors > 0
+      ? totalVisits / totalVisitors
+      : 0;
+
+    return res.status(200).json({
+      message: "todo bien",
+      data: {
+        visits: allvisits,
+        visitors: allvisitors,
+        stats: {
+          totalVisits,
+          totalVisitors,
+          averageVisits
+        },
+        pagination: {
+          page,
+          limit,
+          visits: {
+            total: totalVisits,
+            totalPages: Math.ceil(totalVisits / limit)
+          },
+          visitors: {
+            total: totalVisitors,
+            totalPages: Math.ceil(totalVisitors / limit)
+          }
+        }
+      }
+    });
+
+  } catch (error: unknown) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Error al obtener las visitas"
+    });
+  }
+  /**
+   ¿Qué cambia respecto al controlador original?
+
+Antes prisma.visit.findMany() recuperaba todos los registros.
+
+Ahora:
+prisma.visit.findMany({
+  skip,
+  take: limit,
+  orderBy: {
+    createdAt: "desc"
+  }
+}) recupera únicamente los registros correspondientes a la página solicitada, comenzando por los más recientes.
+
+Por ejemplo:
+Petición	Registros
+?page=1&limit=10	1 al 10
+?page=2&limit=10	11 al 20
+?page=3&limit=10	21 al 30
+
+El orden se determina por createdAt, no por el identificador.
+Un detalle importante: estamos aplicando la misma página y el mismo límite a visitas y visitantes, aunque ambos listados pueden tener cantidades diferentes de páginas.
+Para un dashboard con controles de paginación independientes, posteriormente convendría utilizar endpoints separados.
+También sería recomendable añadir un segundo criterio de ordenación por id para garantizar un orden estable cuando varios registros compartan la misma fecha.
+
+¿Qué dejamos pendiente?
+Todavía no incorporamos:
+El promedio de visitas por visitante.
+El ranking de páginas más visitadas.
+La exclusión de la página de inicio.
+*/
+};
+export const getVisitsStats = async (req: Request, res: Response) => {
+  try {
+    
+    const [totalVisits, totalVisitors] = await Promise.all([
+      prisma.visit.count(),
+      prisma.visitor.count()
+    ])
+
+    const averageVisits = totalVisitors > 0
+      ? totalVisits / totalVisitors
+      : 0;
+
+    return res.status(200).json({
+      message: "todo bien",
+      data: {
+          totalVisits,
+          totalVisitors,
+          averageVisits
+        }
+    });
+
+  } catch (error: unknown) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Error al obtener los stats"
+    });
+  }
+};
+export const getVisitsPagination = async (req: Request, res: Response) => {
+  try {
+    const page = Number(req.query.page ?? 1)
+    const limit = Number(req.query.limit ?? 10)
+
+    if(
+      !Number.isSafeInteger(page) ||
+      !Number.isSafeInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100 ||
+      (page -1) * limit > Number.MAX_SAFE_INTEGER
+      ) {
+        return res.status(400).json({error: "Parametros de paginacion invalidos"})
+      }
+    
+    const skip = (page - 1) * limit;
+    const [allvisits, allvisitors, totalVisits, totalVisitors] = await Promise.all([
+      prisma.visit.findMany({
+        skip,
+        take: limit,
+        orderBy: [
+          { createdAt: "desc" },
+          { id: "desc" }
+        ]
+      }),
+
+      prisma.visitor.findMany({
+        skip,
+        take: limit,
+        orderBy: [
+          { lastSeen: "desc" },
+          { id: "desc" }
+        ]
+      }),
+
+      prisma.visit.count(),
+      prisma.visitor.count()
+    ])
+
+    return res.status(200).json({
+      message: "todo bien",
+      data: {
+        visits: allvisits,
+        visitors: allvisitors,
+        pagination: {
+          page,
+          limit,
+          visits: {
+            total: totalVisits,
+            totalPages: Math.ceil(totalVisits / limit)
+          },
+          visitors: {
+            total: totalVisitors,
+            totalPages: Math.ceil(totalVisitors / limit)
+          }
+        }
+      }
+    });
+
+  } catch (error: unknown) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Error al obtener la paginacion de visitas"
+    });
+  }
+};
+export const getVisitsRanking = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const pages = await prisma.visit.groupBy({
+      by: ["page"],
+      where: {
+        page: {
+          not: "/"
+        }
+      },
+      _count: {
+        page: true
+      },
+      orderBy: {
+        _count: {
+          page: "desc"
+        }
+      }
+    });
+
+    return res.status(200).json({
+      message: "todo bien",
+      data: {
+        ranking: pages
+      }
+    });
+
+  } catch (error: unknown) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Error al obtener el ranking de visitas"
+    });
+  }
+};

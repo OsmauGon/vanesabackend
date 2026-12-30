@@ -12,6 +12,7 @@ import { router as eventsRouter} from './src/routes/events.routes.js'
 import { router as blogsRouter} from './src/routes/blogs.routes.js'
 import { router as publicidadRouter} from './src/routes/publicidad.routes.js'
 import { router as serviceRouter} from './src/routes/servicio.route.js'
+import { router as countRouter } from './src/routes/count.route.js'
 import visitRoutes from './src/routes/visit.routes.js';
 import { prisma } from './src/utils/prisma.js';
 
@@ -68,57 +69,7 @@ app.use("/api/publicidad", publicidadRouter);
 app.use("/api/servis",serviceRouter)
 app.use("/api/visits", visitRoutes);
 
-app.get("/api/counts", async (req, res) => {
-  try {
-    const usuariosCount = await prisma.professional.count();
-    const veterinariasCount = await prisma.establishment.count();
-    const blogsCount = await prisma.blog.count();
-    const eventCount = await prisma.event.count();
-    const missingposts = await prisma.missingPost.count();
-    const publicidad = await prisma.publicidad.count();
-    const servicios = await prisma.servicio.count();
-
-    const totalVisitors = await prisma.visitor.count();//visitantes unicos
-    const totalVisits = await prisma.visit.count();//visitas totales
-    const pages = await prisma.visit.groupBy({//paginas mas visitadas
-      by: ["page"],
-      _count: {
-        page: true,
-      },
-      orderBy: {
-        _count: {
-          page: "desc",
-        },
-      },
-    });
-    const lastVisitors = await prisma.visitor.findMany({//ultimos visitantes
-      orderBy: {
-        lastSeen: "desc",
-      },
-    });
-    const visitorPages = await prisma.visit.findMany({//recorrido de un visitante
-      where: {
-        visitorId: "xxxx",
-      },
-      orderBy: {
-        createdAt: "asc",
-      },
-    });
-
-    res.json({
-      profes: usuariosCount,
-      vetes: veterinariasCount,
-      blogs: blogsCount,
-      events: eventCount,
-      missingposts: missingposts,
-      publicidades: publicidad,
-      servis: servicios
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Error obteniendo los conteos" });
-  }
-});
+app.get("/api/counts", countRouter);
 
 
 app.get('/', async (req, res) => {
